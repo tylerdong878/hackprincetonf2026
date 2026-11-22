@@ -68,7 +68,7 @@ flowchart LR
   - Fakes land at random card positions, and every daily has at least one weird-but-true real post, so "weird" never means "fake".
   - Every daily includes real posts from unknown accounts, and on made-up days those drop their source label too, so metadata never gives the answer away.
   - Two model calls are always held back, so a run always reaches the review step.
-- **Autonomous dailies:** the nightly build approves a daily automatically only if the blind solver's latest attempt passed. Otherwise the puzzle is rejected with the reason kept on file, and the next night's run builds that date again. Until a new puzzle passes, players keep the latest earlier one.
+- **Autonomous dailies:** each night the build makes tomorrow's daily and approves it automatically only if the blind solver's latest attempt passed. Otherwise the puzzle is rejected with the reason kept on file, and that day players get the latest earlier puzzle instead.
 - **Editor's Desk:** Case Files (and any puzzle built with `--hold-for-editor`) wait here until a human editor approves them, rejects them with a reason, or holds them. An editor can also pull any published puzzle, dailies included. Before dailies went autonomous, the editor caught real mistakes (one made-up story was about a real celebrity), and those rejections stay on the desk with their reasons.
 - **Tracing:** every build and every live judgment is traced in LangSmith.
 

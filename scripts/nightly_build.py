@@ -3,7 +3,8 @@
 It finds the earliest date, from tomorrow (New Jersey time) up to --days-ahead, that has no approved daily yet. It
 picks that weekday's theme and builds the puzzle with the Deep Agents pipeline. No human reviews it: it is approved
 automatically if the blind solver's latest attempt passed, and rejected otherwise (the reason stays in meta.json and
-on the Editor's Desk). A rejected, crashed or unfinished build doesn't count, so the next run builds that date again.
+on the Editor's Desk). A rejected, crashed or unfinished build doesn't count, so a later run rebuilds that date if it
+runs before the date arrives. Run once a night, a failed build means that day players get the latest earlier puzzle.
 An editor can still pull a published puzzle from the Editor's Desk.
 
 Run (use the build key, so builds never spend the game server's live-judging quota):

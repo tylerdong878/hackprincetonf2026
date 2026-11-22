@@ -127,7 +127,7 @@ uv run python -m pytest pipeline/tests -q                                   # no
 
 `scripts/nightly_build.py` adds one AI-built Daily Grain to the backlog per run, with no human review. It finds the earliest date in the next 14 days with no approved daily, picks that weekday's theme, and builds it with `--auto-approve`: the puzzle is approved if the blind solver's latest attempt passed, and rejected otherwise (the reason is saved in `meta.json` and shown on the Editor's Desk).
 
-- Rejected, crashed and unfinished builds don't fill their date, so the next run builds that date again. Until a new puzzle passes, players get the latest earlier one.
+- Rejected, crashed and unfinished builds don't fill their date, so a later run rebuilds it if one happens before that date arrives. Run once a night (OpenRouter's free 50 requests a day fit one build), a failed build means that day players get the latest earlier puzzle.
 - An editor can still reject a published puzzle on the Editor's Desk.
 - Run it once a night (cron or a systemd timer). It exits non-zero when that night's puzzle was rejected or the build failed, so the scheduler's log shows it.
 
