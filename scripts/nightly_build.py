@@ -1,8 +1,10 @@
 """Nightly puzzle build: adds one AI-built Daily Grain to the backlog per run.
 
-It finds the earliest date, from tomorrow (New Jersey time) up to --days-ahead, that has no daily case yet. It
-picks that weekday's theme, builds the puzzle with the Deep Agents pipeline, and holds it for the Editor's Desk
-(meta.status stays "awaiting_approval"). Nothing goes live until a human approves it.
+It finds the earliest date, from tomorrow (New Jersey time) up to --days-ahead, that has no approved daily yet. It
+picks that weekday's theme and builds the puzzle with the Deep Agents pipeline. No human reviews it: it is approved
+automatically if the blind solver's latest attempt passed, and rejected otherwise (the reason stays in meta.json and
+on the Editor's Desk). A rejected, crashed or unfinished build doesn't count, so the next run builds that date again.
+An editor can still pull a published puzzle from the Editor's Desk.
 
 Run (use the build key, so builds never spend the game server's live-judging quota):
   uv run --env-file .env.build python scripts/nightly_build.py            # build one puzzle
@@ -42,14 +44,17 @@ def today_nj() -> date:
 
 
 def covered_dates() -> set[str]:
-    """Dates that already have a daily case (approved or waiting), so we don't build them twice."""
+    """Dates that already have an approved daily, so we don't build them twice.
+
+    Only "approved" counts: with no editor in the loop, a draft or awaiting_approval case left by a crashed run would
+    otherwise block its date forever."""
     out = set()
     for meta in CASES.glob("*/meta.json"):
         try:
             m = json.loads(meta.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if m.get("mode") == "daily" and m.get("daily_date") and m.get("status") != "rejected":
+        if m.get("mode") == "daily" and m.get("daily_date") and m.get("status") == "approved":
             out.add(str(m["daily_date"]))
     return out
 
@@ -80,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     # 40 calls: noisy feeds plus the safety blocklist can take the researcher alone to ~18, and a solver retry adds ~10.
     cmd = [sys.executable, "-m", "pipeline.build_case", "--mode", "daily", "--daily-date", d.isoformat(),
-           "--topic", topic, "--style", "made-up", "--hold-for-editor", "--max-calls", "40"]
+           "--topic", topic, "--style", "made-up", "--auto-approve", "--max-calls", "40"]
     return subprocess.run(cmd, cwd=ROOT).returncode
 
 

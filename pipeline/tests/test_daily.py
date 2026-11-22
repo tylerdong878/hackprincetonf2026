@@ -262,7 +262,8 @@ def test_hold_for_editor_flag_and_its_hidden_old_name(capsys):
     assert "--hold-for-editor" in help_text and "--hold-for-teacher" not in help_text
 
 
-def test_nightly_build_holds_for_the_editor(monkeypatch):
+def test_nightly_build_auto_approves(monkeypatch):
+    """Dailies publish with no human: the nightly build runs --auto-approve (gated on the blind solver)."""
     from datetime import date
 
     from pipeline.build_case import parse_args
@@ -276,7 +277,23 @@ def test_nightly_build_holds_for_the_editor(monkeypatch):
     (cmd,) = calls
     assert cmd[1:3] == ["-m", "pipeline.build_case"]
     args = parse_args(cmd[3:])
-    assert args.hold_for_editor is True and args.auto_approve is False and args.mode == "daily"
+    assert args.auto_approve is True and args.hold_for_editor is False and args.mode == "daily"
+    assert args.daily_date == "2026-11-23"
+
+
+def test_nightly_counts_only_approved_dailies(monkeypatch, tmp_path):
+    """A rejected, crashed (draft) or stuck (awaiting_approval) build must not block its date from being rebuilt."""
+    from scripts import nightly_build
+
+    for case_id, status, day in [("a", "approved", "2026-11-23"), ("b", "rejected", "2026-11-24"),
+                                 ("c", "draft", "2026-11-25"), ("d", "awaiting_approval", "2026-11-26")]:
+        (tmp_path / case_id).mkdir()
+        (tmp_path / case_id / "meta.json").write_text(
+            json.dumps({"mode": "daily", "daily_date": day, "status": status}), encoding="utf-8")
+    (tmp_path / "e").mkdir()  # a Case File: never counts toward the daily schedule
+    (tmp_path / "e" / "meta.json").write_text(json.dumps({"mode": "casefile", "status": "approved"}), encoding="utf-8")
+    monkeypatch.setattr(nightly_build, "CASES", tmp_path)
+    assert nightly_build.covered_dates() == {"2026-11-23"}
 
 
 def test_user_request_and_ctx_shape_for_daily(daily_ctx):

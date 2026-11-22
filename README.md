@@ -44,7 +44,7 @@ Earlier fake-news games mostly trained suspicion. A [2023 reanalysis](https://pu
 
 ## How the puzzles get made
 
-Every puzzle is built by a team of **LangChain Deep Agents**, and a human editor approves each one before it goes live. Players never see unreviewed AI output.
+Every puzzle is built by a team of **LangChain Deep Agents**. Daily Grain puzzles go live with no human in the loop, and only if a blind solver can crack them fairly: no person checks a daily before players see it, so the guardrails below and the blind solver are the checks. Case Files still wait for a human editor's approval.
 
 ```mermaid
 flowchart LR
@@ -52,9 +52,10 @@ flowchart LR
     O --> F[Forger<br/>loads one trick<br/>SKILL.md]
     O --> S[Blind solver<br/>never sees the answer key;<br/>must crack it fairly]
     S -- unfair: rebuild --> O
-    S -- fair --> E{{Editor's Desk<br/>human approves<br/>interrupt_on}}
+    S -- fair daily: auto-approved --> B[(Case bank<br/>data/cases)]
+    S -- fair Case File --> E{{Editor's Desk<br/>human approves<br/>interrupt_on}}
     E -- reject + feedback --> O
-    E -- approve --> B[(Case bank<br/>data/cases)]
+    E -- approve --> B
     B --> G[Daily Grain, Case Files<br/>and iMessage]
     D[(Con the Con deck)] --> J[Live judge<br/>levels 1-3] --> C[Con the Con]
 ```
@@ -66,8 +67,9 @@ flowchart LR
   - A blocklist keeps out tragedies, deaths, minors and elections.
   - Fakes land at random card positions, and every daily has at least one weird-but-true real post, so "weird" never means "fake".
   - Every daily includes real posts from unknown accounts, and on made-up days those drop their source label too, so metadata never gives the answer away.
-  - Two model calls are always held back, so a run reaches the editor.
-- **Editor's Desk:** a human-in-the-loop interrupt holds every puzzle until the editor approves it, rejects it with a reason, or holds it. The AI got real things wrong along the way (one made-up story was about a real celebrity), and those rejections stay on the desk with their reasons.
+  - Two model calls are always held back, so a run always reaches the review step.
+- **Autonomous dailies:** the nightly build approves a daily automatically only if the blind solver's latest attempt passed. Otherwise the puzzle is rejected with the reason kept on file, and the next night's run builds that date again. Until a new puzzle passes, players keep the latest earlier one.
+- **Editor's Desk:** Case Files (and any puzzle built with `--hold-for-editor`) wait here until a human editor approves them, rejects them with a reason, or holds them. An editor can also pull any published puzzle, dailies included. Before dailies went autonomous, the editor caught real mistakes (one made-up story was about a real celebrity), and those rejections stay on the desk with their reasons.
 - **Tracing:** every build and every live judgment is traced in LangSmith.
 
 ![The Editor's Desk: player preview next to the answer key](docs/img/editors-desk.png)
@@ -102,7 +104,7 @@ The Daily Grain and Case Files play from the saved case bank and need no API key
 ```bash
 uv run python -m pipeline.build_case --mode daily --daily-date 2026-11-20 --style made-up --hold-for-editor   # build a puzzle
 uv run python -m pipeline.build_case --dry-run                                                # no model calls
-uv run --env-file .env.build python scripts/nightly_build.py                                  # fill the next empty day
+uv run --env-file .env.build python scripts/nightly_build.py                                  # build + auto-publish the next empty day
 uv run python -m backend.imessage                                                             # the iMessage bot
 ```
 

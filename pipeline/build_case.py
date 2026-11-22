@@ -1,7 +1,7 @@
 """Build one Grain of Salt case with the Deep Agents pipeline.
 
   uv run python -m pipeline.build_case --topic "NJ electricity prices"
-  uv run python -m pipeline.build_case --topic "NJ electricity prices" --clean --auto-approve
+  uv run python -m pipeline.build_case --topic "NJ electricity prices" --clean --auto-approve   # no human: needs a solver pass
   uv run python -m pipeline.build_case --hold-for-editor         # the editor approves later on the Editor's Desk
   uv run python -m pipeline.build_case --mode daily --daily-date 2026-11-15 --theme "Your Bills"
   uv run python -m pipeline.build_case --dry-run                 # build the graph, no model calls
@@ -226,11 +226,28 @@ def terminal_edit(ctx: RunContext, read: Callable[[str], str] = input) -> str | 
     return "; ".join(notes) or "no changes"
 
 
+def solver_gate(ctx: RunContext) -> str | None:
+    """Why --auto-approve must not publish this case, or None if the blind solver's latest attempt passed.
+
+    With no human editor, the blind solver is the fairness check: a puzzle it couldn't crack never goes live."""
+    if not ctx.solver_history:
+        return "Auto-approve: the blind solver never ran on this case, so it was not published."
+    last = ctx.solver_history[-1]
+    if not last.get("pass"):
+        return (f"Auto-approve: the blind solver failed its latest attempt (attempt {last.get('attempt')}), "
+                "so it was not published.")
+    return None
+
+
 def decide(ctx: RunContext, action: dict[str, Any], mode: str, read: Callable[[str], str] = input
            ) -> dict[str, Any] | str:
     """Return a HITL decision dict, or 'hold' / 'discard'."""
     if mode == "auto":
-        print("--auto-approve: approving.")
+        blocked = solver_gate(ctx)
+        if blocked:
+            print(f"--auto-approve: rejecting. {blocked}")
+            return "discard"
+        print("--auto-approve: the blind solver passed; approving.")
         return {"type": "approve"}
     if mode == "hold":
         return "hold"
@@ -293,7 +310,8 @@ def run(agent: Any, ctx: RunContext, request: str, mode: str, read: Callable[[st
                   f"(#/editor in the web UI) or edit {ctx.case_dir / 'meta.json'}.")
             return "awaiting_approval"
         if decision == "discard":
-            _apply_meta_status(ctx, "rejected", "Rejected by the editor in the terminal.")
+            reason = solver_gate(ctx) if mode == "auto" else None
+            _apply_meta_status(ctx, "rejected", reason or "Rejected by the editor in the terminal.")
             return "rejected"
         if decision["type"] == "reject":
             ctx.editor_feedback.append(decision["message"])
@@ -376,7 +394,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--player", help="player id: pick the trick from data/players/<id>/profile.json (SPEC §7.3)")
     ap.add_argument("--case-id", help="override the case id (default <date>-<topic-slug>)")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--auto-approve", action="store_true", help="approve at the human-in-the-loop pause")
+    g.add_argument("--auto-approve", action="store_true",
+                   help="no human: approve at the pause if the blind solver's latest attempt passed, else reject")
     g.add_argument("--hold-for-editor", action="store_true",
                    help="stop at the pause; meta.status stays awaiting_approval for the Editor's Desk")
     # Old name of --hold-for-editor, kept as a hidden alias so existing scripts and cron jobs still work.

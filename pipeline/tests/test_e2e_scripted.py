@@ -12,7 +12,7 @@ import json
 import pytest
 
 from pipeline.agent import build_agent
-from pipeline.build_case import run
+from pipeline.build_case import run, solver_gate
 from pipeline.events import EVENT_FIELDS, read_log
 from pipeline.fakes import ScriptedChatModel, ai, tool_call
 from pipeline.models import ModelSet
@@ -202,6 +202,31 @@ def test_solver_fail_reports_feedback(tmp_path):
     assert r["pass"] is False and r["missed"] == ["p2"] and r["false_alarms"] == ["p3"]
     log = (ctx.case_dir / "solver_log.md").read_text(encoding="utf-8")
     assert "FAIL" in log and "False alarms: p3" in log
+
+
+def test_auto_approve_rejects_when_the_solver_fails(tmp_path):
+    """No human in the loop: a puzzle the blind solver couldn't crack is rejected with a reason, never published."""
+    ctx = make_ctx(tmp_path, case_id=CASE_ID)
+    wrong = [ai("", tool_call("open_evidence", {"post_id": "p3", "tool": "source"})),
+             ai("", tool_call("submit_verdict", {"doctored_posts": [{"post_id": "p3", "trick": "cherry-picked-stat"}]}))]
+    bundle = build_agent(ctx, scripted_models(wrong))
+    assert run(bundle.agent, ctx, "Build case.", "auto") == "rejected"
+    meta = json.loads((ctx.case_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "rejected"
+    assert "blind solver failed its latest attempt (attempt 1)" in meta["rejection_reason"]
+    statuses = [e["status"] for e in read_log(ctx.case_dir / "pipeline_log.jsonl") if e["type"] == "case_status"]
+    assert statuses[-1] == "rejected" and "approved" not in statuses
+
+
+def test_solver_gate_needs_a_passing_latest_attempt(tmp_path):
+    ctx = make_ctx(tmp_path, case_id=CASE_ID)
+    assert "never ran" in solver_gate(ctx)
+    ctx.solver_history.append({"attempt": 1, "pass": False})
+    assert "failed its latest attempt (attempt 1)" in solver_gate(ctx)
+    ctx.solver_history.append({"attempt": 2, "pass": True})
+    assert solver_gate(ctx) is None  # a retry that passes is publishable
+    ctx.solver_history.append({"attempt": 3, "pass": False})
+    assert solver_gate(ctx) is not None  # only the latest attempt counts
 
 
 def test_filesystem_permissions_block_answer_key_and_case_writes(tmp_path):
